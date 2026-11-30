@@ -8,10 +8,10 @@ Hardened by [Chainguard](https://www.chainguard.dev) from the upstream action at
 
 | Version | Tag | Upstream commit | Hardening report |
 |---------|-----|-----------------|------------------|
-| version/v0.17.0 | [`version/v0.17.0`](https://github.com/chainguard-actions/fluxcd-pkg/tree/version/v0.17.0) | [`fc29ca0`](https://github.com/fluxcd/pkg/commit/fc29ca0375323410da6588eb84a304444943f898) | — |
+| version/v0.17.0 | [`version/v0.17.0`](https://github.com/chainguard-actions/fluxcd-pkg/tree/version/v0.17.0) | — | — |
 | version/v0.19.0 | [`version/v0.19.0`](https://github.com/chainguard-actions/fluxcd-pkg/tree/version/v0.19.0) | — | — |
 | version/v0.20.0 | [`version/v0.20.0`](https://github.com/chainguard-actions/fluxcd-pkg/tree/version/v0.20.0) | — | — |
-| version/v0.21.0 | [`version/v0.21.0`](https://github.com/chainguard-actions/fluxcd-pkg/tree/version/v0.21.0) | — | — |
+| version/v0.21.0 | [`version/v0.21.0`](https://github.com/chainguard-actions/fluxcd-pkg/tree/version/v0.21.0) | [`3a999db`](https://github.com/fluxcd/pkg/commit/3a999db026f7c9e0a9c91083bbc071cec61e415c) | — |
 
 ## Privacy
 
