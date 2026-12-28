@@ -4,7 +4,7 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
@@ -16,7 +16,7 @@ Action **fluxcd--pkg--actions--envtest/version/v0.21.0** was hardened automatica
 
 ### script-injection (severity: high)
 
-Rule (a): in the 'Use specified version to install' step, an expression is placed straight into the run script: `echo "VERSION=${{ inputs.envtest_version }}" >> "$GITHUB_ENV"`. The input should be passed through an env: variable and expanded as a quoted shell variable instead.
+Rule (a): inputs.envtest_version is placed straight into the run script with an expression: `echo "VERSION=${{ inputs.envtest_version }}" >> "$GITHUB_ENV"`. A crafted input can inject shell commands. Fix: pass the input through an env: variable and expand it as "$ENVTEST_VERSION".
 
 Locations:
 
@@ -24,7 +24,7 @@ Locations:
 
 ### script-injection (severity: high)
 
-Rule (a): in the 'Determine version to install' step, an expression is placed straight into the run script: `VERSION=$(curl -fsSL -H "Authorization: token ${{github.token}}" ...)`. The token should be passed through an env: variable (for example GH_TOKEN) and referenced as "$GH_TOKEN".
+Rule (a): github.token is placed straight into the run script with an expression: `curl -fsSL -H "Authorization: token ${{github.token}}" ...`. Fix: pass it through an env: variable, e.g. GH_TOKEN, and reference "$GH_TOKEN".
 
 Locations:
 
@@ -32,7 +32,7 @@ Locations:
 
 ### script-injection (severity: high)
 
-Rule (a): in the 'Install the specified version of envtest' step, an expression is placed straight into the run script, and the result is also unquoted: `K8S_VERSION=${{ inputs.k8s_version }}`. Because it is an unquoted assignment, an input like `1.30; malicious_cmd` runs arbitrary commands. Pass it through env: and quote the expansion.
+Rule (a): inputs.k8s_version is placed straight into the run script, and the value is not quoted: `K8S_VERSION=${{ inputs.k8s_version }}`. A crafted input can inject shell commands. Fix: pass it through an env: variable and use it as "$INPUT_K8S_VERSION".
 
 Locations:
 
@@ -40,7 +40,7 @@ Locations:
 
 ### github-env-injection (severity: high)
 
-In the 'Use specified version to install' step, inputs.envtest_version is written straight to $GITHUB_ENV with no sanitization: `echo "VERSION=${{ inputs.envtest_version }}" >> "$GITHUB_ENV"`. A value containing newlines could inject extra environment variables. Run it through `printf '%s' ... | tr -d '\n\r'` before the write.
+inputs.envtest_version is written straight to $GITHUB_ENV with no newline stripping: `echo "VERSION=${{ inputs.envtest_version }}" >> "$GITHUB_ENV"`. A newline in the input can set any environment variable, such as LD_PRELOAD or NODE_OPTIONS. Fix: strip newlines with printf '%s' "$VAL" | tr -d '\n\r' before writing.
 
 Locations:
 
@@ -48,7 +48,7 @@ Locations:
 
 ### github-env-injection (severity: high)
 
-In the 'Download the binary' step, `echo "$SETUPENVTEST_TOOL_DIR" >> "$GITHUB_PATH"` writes a value built from the inherited env var ${VERSION} with no `printf '%s' ... | tr -d '\n\r'` sanitization. VERSION comes from inputs.envtest_version through GITHUB_ENV, and the step also uses ${RUNNER_TOOL_CACHE}. Newlines in VERSION could inject extra PATH entries.
+SETUPENVTEST_TOOL_DIR is built from inherited env vars, VERSION (set from the envtest_version input in an earlier step) and RUNNER_TOOL_CACHE. It is written to $GITHUB_PATH with no newline stripping: `echo "$SETUPENVTEST_TOOL_DIR" >> "$GITHUB_PATH"`. A newline in the value would add extra entries to PATH.
 
 Locations:
 
@@ -56,7 +56,7 @@ Locations:
 
 ### github-env-injection (severity: high)
 
-In the 'Install the specified version of envtest' step, `echo "KUBEBUILDER_ASSETS='$ENVTEST_ASSETS_PATH'" >> "$GITHUB_ENV"` writes a value with no `printf '%s' ... | tr -d '\n\r'` sanitization. The value comes from setup-envtest output, which is driven by the untrusted inputs.k8s_version.
+ENVTEST_ASSETS_PATH is the output of a command run with K8S_VERSION, which comes from inputs.k8s_version. It is written to $GITHUB_ENV with no newline stripping: `echo "KUBEBUILDER_ASSETS='$ENVTEST_ASSETS_PATH'" >> "$GITHUB_ENV"`.
 
 Locations:
 
@@ -86,12 +86,9 @@ Locations:
 
 **Notes:**
 
-All the fixes are in action.yml. I haven't run the action, so none of this is tested.
-
-What changed:
-- inputs.envtest_version, inputs.k8s_version and github.token now go through each step's env: block. The scripts use them as quoted variables: INPUT_ENVTEST_VERSION, INPUT_K8S_VERSION and GH_TOKEN.
-- K8S_VERSION is now a quoted assignment, so a value like `1.30; cmd` can no longer run a command.
-- Newlines and carriage returns are stripped with `printf '%s' | tr -d '\n\r'` before three writes: VERSION to GITHUB_ENV, the setup-envtest tool dir to GITHUB_PATH, and KUBEBUILDER_ASSETS to GITHUB_ENV.
-
-Unchanged: the 'latest' defaults, the empty-value fallback, and the actions/setup-go step, which was already pinned to a commit SHA.
+All findings were in action.yml.
+- The envtest_version input, github.token and the k8s_version input no longer appear as ${{ }} expressions in run: scripts. Each is now passed in through the step's env: block (ENVTEST_VERSION, GH_TOKEN, INPUT_K8S_VERSION) and used as a double-quoted shell variable.
+- Newlines and carriage returns are now stripped with tr before anything is written to the job's environment: VERSION and KUBEBUILDER_ASSETS before they go into $GITHUB_ENV, and the setup-envtest tool directory before it goes into $GITHUB_PATH.
+- Behaviour should otherwise match upstream. One small change: K8S_VERSION is now a quoted assignment where upstream left it unquoted, which makes no difference for a single version value.
+- No tests were run.
 

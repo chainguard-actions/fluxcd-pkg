@@ -16,17 +16,17 @@ runs:
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.version }}
-        GH_TOKEN_VALUE: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
       run: |
         VERSION="$INPUT_VERSION"
         if [[ -z "$VERSION" ]] || [[ "$VERSION" == "latest" ]]; then
-          VERSION=$(curl -fsSL -H "Authorization: token ${GH_TOKEN_VALUE}" https://api.github.com/repos/kubernetes-sigs/kustomize/releases/latest | grep tag_name | cut -d '"' -f 4)
+          VERSION=$(curl -fsSL -H "Authorization: token ${GITHUB_TOKEN}" https://api.github.com/repos/kubernetes-sigs/kustomize/releases/latest | grep tag_name | cut -d '"' -f 4)
         fi
         if [[ -z "$VERSION" ]]; then
           echo "Unable to determine Kustomize version"
         exit 1
         fi
-        if [[ ! "$VERSION" = v* ]]; then
+        if [[ "$VERSION" != v* ]]; then
           VERSION="v${VERSION}"
         fi
 
@@ -76,7 +76,7 @@ runs:
           if [[ "$OS" == "windows" ]]; then
             unzip "$DL_DIR/$KUSTOMIZE_TARGET_FILE" "$KUSTOMIZE_EXEC_FILE" -d "$KUSTOMIZE_TOOL_DIR"
           else
-            tar xzf "$DL_DIR/$KUSTOMIZE_TARGET_FILE" -C "$KUSTOMIZE_TOOL_DIR" $KUSTOMIZE_EXEC_FILE
+            tar xzf "$DL_DIR/$KUSTOMIZE_TARGET_FILE" -C "$KUSTOMIZE_TOOL_DIR" "$KUSTOMIZE_EXEC_FILE"
           fi
           chmod +x "$KUSTOMIZE_TOOL_DIR/$KUSTOMIZE_EXEC_FILE"
         fi

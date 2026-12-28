@@ -4,7 +4,7 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
@@ -16,7 +16,7 @@ Action **fluxcd--pkg--actions--helm/version/v0.21.0** was hardened automatically
 
 ### script-injection (severity: high)
 
-Rule (a): expressions are placed straight into the composite step's run: script. Line 17 has `VERSION=${{ inputs.version }}`, so a crafted version input such as `1; malicious-cmd` runs as shell code. Line 19 has `curl -fsSL -H "Authorization: token ${{github.token}}" ...`. Rule (b): line 25 has the unquoted expansion `if [[ ! $VERSION = v* ]]; then`, and VERSION comes from the input. Fix: add `env: INPUT_VERSION: ${{ inputs.version }}` and `GH_TOKEN: ${{ github.token }}`, then use `VERSION="$INPUT_VERSION"`, `-H "Authorization: token $GH_TOKEN"` and `[[ ! "$VERSION" = v* ]]`.
+Rule (a): GitHub expressions are placed directly in the run: script. Line 17: `VERSION=${{ inputs.version }}`. The input is pasted into the script without quotes, so a value such as `1.0; malicious-cmd` runs as a shell command. Line 19: `curl -fsSL -H "Authorization: token ${{github.token}}" ...` also places an expression straight into the script. Fix: pass both values through env: (for example INPUT_VERSION and GITHUB_TOKEN) and reference them double-quoted. Rule (b): line 25 `if [[ ! $VERSION = v* ]]` expands the input-derived VERSION without quotes. Use `"$VERSION"` on the left side and keep the v* pattern unquoted.
 
 Locations:
 
@@ -26,7 +26,7 @@ Locations:
 
 ### github-env-injection (severity: high)
 
-Line 60, `echo "$HELM_TOOL_DIR" >> "$GITHUB_PATH"`, writes to $GITHUB_PATH without sanitizing first. HELM_TOOL_DIR is built from VERSION, which comes from `inputs.version`. A version containing newlines could add extra entries to PATH. Clean it right before the write: `safe=$(printf '%s' "$HELM_TOOL_DIR" | tr -d '\n\r'); echo "$safe" >> "$GITHUB_PATH"`.
+`echo "$HELM_TOOL_DIR" >> "$GITHUB_PATH"` writes a value built from the untrusted inputs.version (through VERSION) and from RUNNER_TOOL_CACHE. Newlines are not stripped with `printf '%s' ... | tr -d '\n\r'` first, so a version containing newlines could add arbitrary PATH entries.
 
 Locations:
 
@@ -44,9 +44,14 @@ Locations:
 
 ### Iteration 1
 
-**Fixes applied:** script-injection, static-inline-injection, github-env-injection
+**Fixes applied:** script-injection, github-env-injection, static-inline-injection
 
 **Notes:**
 
-Moved inputs.version and github.token into the step's env: block as INPUT_VERSION and GH_TOKEN, and the script now references them as quoted shell variables. Quoted $VERSION in the v* check. HELM_TOOL_DIR now has newline and carriage-return characters stripped before it is written to $GITHUB_PATH. No tests were run, and the action's behaviour is otherwise unchanged.
+All three findings are fixed in hardened/action/action.yml. I haven't run the action to test it.
+
+- **script-injection and static-inline-injection:** `inputs.version` and `github.token` were written straight into the script. They now come in through the step's `env:` block as `INPUT_VERSION` and `GITHUB_TOKEN`, and the script reads them double-quoted (`VERSION="$INPUT_VERSION"`). The version check now quotes the variable as `[[ ! "$VERSION" = v* ]]`, with the `v*` pattern left unquoted.
+- **github-env-injection:** the Helm tool directory has newline and carriage-return characters stripped (`printf '%s' ... | tr -d '\n\r'`) before it is written to `$GITHUB_PATH`.
+
+No other behaviour changed.
 

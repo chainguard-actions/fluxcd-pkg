@@ -5,9 +5,8 @@
   "path": "actions/envtest",
   "commit_sha": "3a999db026f7c9e0a9c91083bbc071cec61e415c",
   "url": "https://github.com/fluxcd/pkg",
-  "policy_sha": "d636be7e43ef829af6e853da6b3c7566db9f72fe",
+  "policy_sha": "374911c4be584df24e6da57af2d990570ef0f859",
   "test_policy_sha": "843adf9e4b8f85d0c08b27b9d0b09dd094b54702",
   "test_agent_version": "2",
-  "harden_agent_version": "2",
-  "dependency_fingerprint": "sha256:a91212028e16d00436b1057fbb3b0a67a577a8e23747dd4715b1d9f7b0f9b3ad"
+  "harden_agent_version": "2"
 }

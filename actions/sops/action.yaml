@@ -15,11 +15,11 @@ runs:
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.version }}
-        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
       run: |
         VERSION="$INPUT_VERSION"
         if [[ -z "$VERSION" ]] || [[ "$VERSION" == "latest" ]]; then
-          VERSION=$(curl -fsSL -H "Authorization: token $GH_TOKEN" https://api.github.com/repos/getsops/sops/releases/latest | grep tag_name | cut -d '"' -f 4)
+          VERSION=$(curl -fsSL -H "Authorization: token $GITHUB_TOKEN" https://api.github.com/repos/getsops/sops/releases/latest | grep tag_name | cut -d '"' -f 4)
         fi
         if [[ -z "$VERSION" ]]; then
           echo "Unable to determine SOPS version"
@@ -78,8 +78,8 @@ runs:
         fi
 
         echo "Adding sops to path"
-        safe=$(printf '%s' "$SOPS_TOOL_DIR" | tr -d '\n\r')
-        echo "$safe" >> "$GITHUB_PATH"
+        safe_tool_dir=$(printf '%s' "$SOPS_TOOL_DIR" | tr -d '\n\r')
+        echo "$safe_tool_dir" >> "$GITHUB_PATH"
 
     - name: Print installed sops version
       shell: bash

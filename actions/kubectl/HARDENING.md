@@ -4,38 +4,31 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **fluxcd--pkg--actions--kubectl/version/v0.21.0** was hardened automatically. 4 finding(s) were identified and resolved across 1 iteration(s).
+Action **fluxcd--pkg--actions--kubectl/version/v0.21.0** was hardened automatically. 3 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
 ### script-injection (severity: high)
 
-Rule (a): GitHub Actions expressions are put straight into the run: script of the 'Download the binary to the runner's cache dir' step. Line 17: `VERSION=${{ inputs.version }}` is unquoted, so a crafted version input such as `1.0; malicious-cmd` runs as shell code. Line 19: `curl -fsSL -H "Authorization: token ${{github.token}}" ...` also puts an expression in the script. Fix: pass both through env: (e.g. INPUT_VERSION, GITHUB_TOKEN) and quote them when used ("$INPUT_VERSION").
+Rule (a): GitHub expressions are placed directly inside the run: script. Line 17: `VERSION=${{ inputs.version }}`, where the input is unquoted, so it is shell-parsed and can run commands. Line 19: `curl -fsSL -H "Authorization: token ${{github.token}}" ...`. Fix: pass inputs.version and github.token through env: variables (e.g. INPUT_VERSION, GH_TOKEN) and use them in double quotes. Rule (b): values derived from the input are expanded without quotes. Line 25: `[[ ! $VERSION = v* ]]`. Line 60: `openssl sha1 -sha256 ${KUBECTL_TARGET_FILE}`. Line 61: `cat ${KUBECTL_SHA256_FILE}`. Both file paths are built from VERSION.
 
 Locations:
 
 - `action.yml:17`
 - `action.yml:19`
-
-### script-injection (severity: high)
-
-Rule (b): variables derived from inputs.version are expanded without quotes. Line 60: `sum=$(openssl sha1 -sha256 ${KUBECTL_TARGET_FILE} | awk '{print $2}')`. Line 61: `expected_sum=$(cat ${KUBECTL_SHA256_FILE})`. Both paths are built from DL_DIR and KUBECTL_EXEC_FILE, not VERSION, but the rule asks for consistent quoting. Line 25: `if [[ ! $VERSION = v* ]]` leaves the input-derived VERSION unquoted. Quote every expansion ("$KUBECTL_TARGET_FILE", "$KUBECTL_SHA256_FILE", "$VERSION").
-
-Locations:
-
 - `action.yml:25`
 - `action.yml:60`
 - `action.yml:61`
 
 ### github-env-injection (severity: high)
 
-Line 74: `echo "$KUBECTL_TOOL_DIR" >> "$GITHUB_PATH"` writes KUBECTL_TOOL_DIR to $GITHUB_PATH. That value is built from the untrusted inputs.version (VERSION) and the inherited RUNNER_TOOL_CACHE. No `printf '%s' ... | tr -d '\n\r'` step runs first, so a version input containing a newline could add arbitrary entries to PATH.
+Line 74: `echo "$KUBECTL_TOOL_DIR" >> "$GITHUB_PATH"` writes a value built from inputs.version (VERSION) and the inherited RUNNER_TOOL_CACHE without first running printf '%s' ... | tr -d '\n\r'. A newline in the value would add extra PATH entries.
 
 Locations:
 
@@ -57,5 +50,11 @@ Locations:
 
 **Notes:**
 
-Moved inputs.version and github.token into the step's env: block as INPUT_VERSION and GH_TOKEN_VALUE, and the script now reads them as quoted shell variables. Added quotes around $VERSION, KUBECTL_TARGET_FILE, KUBECTL_SHA256_FILE and the DL_DIR inside the trap. Newlines and carriage returns are now stripped from KUBECTL_TOOL_DIR before it is written to $GITHUB_PATH. Nothing was run to test these changes.
+All three findings are fixed in action.yml. I haven't run the action after the changes.
+
+- **script-injection and static-inline-injection:** `inputs.version` and `github.token` now come in through the step's `env:` block as INPUT_VERSION and GH_TOKEN. The script reads them as "$INPUT_VERSION" and ${GH_TOKEN}, both in double quotes, so neither value is pasted into the script as text any more.
+- **Unquoted values from VERSION:** "$VERSION" in the `v*` check and the two file paths given to `openssl` and `cat` are now quoted. I also quoted $DL_DIR in the cleanup `trap` line, which wasn't in the findings.
+- **github-env-injection:** KUBECTL_TOOL_DIR is passed through `printf '%s' ... | tr -d '\n\r'` before it is written to $GITHUB_PATH, so a newline in the value can't add extra PATH entries.
+
+One behaviour change: upstream's unquoted `VERSION=${{ inputs.version }}` would break on a version containing a space, but the value is now taken as-is. A normal version string works exactly as before.
 

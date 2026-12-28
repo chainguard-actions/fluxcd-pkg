@@ -4,29 +4,28 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **fluxcd--pkg--actions--kustomize/version/v0.21.0** was hardened automatically. 3 finding(s) were identified and resolved across 1 iteration(s).
+Action **fluxcd--pkg--actions--kustomize/version/v0.21.0** was hardened automatically. 3 finding(s) were identified and resolved across 2 iteration(s).
 
 ## Findings Fixed
 
 ### script-injection (severity: high)
 
-Rule (a): the step 'Download the binary to the runner's cache dir' puts GitHub expressions straight into the run: script. Line 18: `VERSION=${{ inputs.version }}`. This assignment is unquoted, so a crafted version input such as `x; malicious-cmd` runs as shell code. Line 20: `curl -fsSL -H "Authorization: token ${{github.token}}" ...`. Both values should be passed in through env: variables (e.g. INPUT_VERSION, GITHUB_TOKEN) and expanded with double quotes. Rule (b): line 26 also expands the input-derived variable unquoted: `if [[ ! $VERSION = v* ]]`.
+Rule (a): GitHub expressions are placed straight into the run: script of the 'Download the binary' step. Line 18: `VERSION=${{ inputs.version }}`. Line 20: `curl -fsSL -H "Authorization: token ${{github.token}}" ...`. The template is filled in before bash parses the script, so a crafted version input (for example `1; malicious-cmd`) runs as shell code. Fix: pass inputs.version and github.token through env: variables (such as INPUT_VERSION and GITHUB_TOKEN) and reference them double-quoted ("$INPUT_VERSION").
 
 Locations:
 
 - `action.yml:18`
 - `action.yml:20`
-- `action.yml:26`
 
 ### github-env-injection (severity: high)
 
-Line 82 runs `echo "$KUSTOMIZE_TOOL_DIR" >> "$GITHUB_PATH"`. KUSTOMIZE_TOOL_DIR is built from VERSION, which comes from the untrusted inputs.version, and from the inherited env var RUNNER_TOOL_CACHE. Nothing runs `printf '%s' ... | tr -d '\n\r'` on it before the write, so a newline in the value can add extra entries to PATH.
+Line 82, `echo "$KUSTOMIZE_TOOL_DIR" >> "$GITHUB_PATH"`, writes KUSTOMIZE_TOOL_DIR to $GITHUB_PATH without stripping newlines. That value is built from VERSION (taken from inputs.version, or from an API response) and the inherited RUNNER_TOOL_CACHE. If VERSION contains a newline, extra PATH entries get injected. Fix: run `printf '%s' "$KUSTOMIZE_TOOL_DIR" | tr -d '\n\r'` right before the write.
 
 Locations:
 
@@ -44,9 +43,17 @@ Locations:
 
 ### Iteration 1
 
-**Fixes applied:** script-injection, github-env-injection, static-inline-injection
+**Fixes applied:** script-injection, static-inline-injection, github-env-injection
 
 **Notes:**
 
-In action.yml, I moved inputs.version and github.token out of the run: script and into the step's env: block as INPUT_VERSION and GH_TOKEN_VALUE, and the script now expands both inside double quotes. I also quoted $VERSION in the v* check. KUSTOMIZE_TOOL_DIR now has newlines stripped (printf | tr -d '\n\r') before it is written to GITHUB_PATH. The script's behavior is otherwise the same as upstream. I haven't run the action to test it.
+I edited action.yml so that inputs.version and github.token now reach the 'Download the binary' step through its env: block (INPUT_VERSION and GITHUB_TOKEN). The script reads them as quoted variables, so a crafted version input can't run as shell code. Before KUSTOMIZE_TOOL_DIR is written to $GITHUB_PATH, newlines and carriage returns are now stripped from it with tr -d '\n\r'. Nothing else in the step changed. I haven't run the action or a new analysis pass to confirm the findings clear.
+
+### Iteration 2
+
+**Fixes applied:** script-injection
+
+**Notes:**
+
+In action.yml, I changed `if [[ ! $VERSION = v* ]]` to `if [[ "$VERSION" != v* ]]`. The variable is now quoted and the v* pattern on the right stays unquoted, so it still works as a pattern and the logic is the same. I also quoted `$KUSTOMIZE_EXEC_FILE` in the tar command. That variable is a fixed value set by the script, not workflow input, so this was only for consistency. Nothing was run or tested.
 

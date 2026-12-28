@@ -4,7 +4,7 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
@@ -16,17 +16,16 @@ Action **fluxcd--pkg--actions--sops/version/v0.21.0** was hardened automatically
 
 ### script-injection (severity: high)
 
-Rule (a): GitHub Actions expressions are placed straight into the run: script of the 'Download the binary to the runner's cache dir' step. Offending lines: `VERSION=${{ inputs.version }}` (line 17) and `curl -fsSL -H "Authorization: token ${{github.token}}" ...` (line 19). The inputs.version value is template-substituted unquoted into a shell assignment, so a crafted version string can run arbitrary commands. Fix: move inputs.version and github.token into the step's env: block (e.g. INPUT_VERSION, GH_TOKEN) and reference them as "$INPUT_VERSION" / "$GH_TOKEN". Related rule (b): the derived variable is also expanded unquoted in `[[ ! $VERSION = v* ]]` (line 25). Quote it as "$VERSION".
+Rule (a) is violated: the step 'Download the binary to the runner's cache dir' puts expressions directly into the run: script. Line 17: `VERSION=${{ inputs.version }}`. This is an unquoted input that gets substituted into the script before bash runs it, so a version value like `1; malicious_cmd` runs as a shell command. Line 19: `curl -fsSL -H "Authorization: token ${{github.token}}" ...`. Fix: pass both values through env: (e.g. INPUT_VERSION: ${{ inputs.version }}, GITHUB_TOKEN: ${{ github.token }}) and quote every expansion, e.g. `VERSION="$INPUT_VERSION"` and `[[ ! "$VERSION" = v* ]]`.
 
 Locations:
 
 - `action.yaml:17`
 - `action.yaml:19`
-- `action.yaml:25`
 
 ### github-env-injection (severity: high)
 
-`echo "$SOPS_TOOL_DIR" >> "$GITHUB_PATH"` writes a value built from inputs.version (via VERSION) and the inherited RUNNER_TOOL_CACHE env var, with no `printf '%s' ... | tr -d '\n\r'` step before the write. A version input containing a newline could add arbitrary entries to PATH. Fix: safe=$(printf '%s' "$SOPS_TOOL_DIR" | tr -d '\n\r'); echo "$safe" >> "$GITHUB_PATH".
+The line `echo "$SOPS_TOOL_DIR" >> "$GITHUB_PATH"` writes SOPS_TOOL_DIR to $GITHUB_PATH without first removing newlines. SOPS_TOOL_DIR is built as "${RUNNER_TOOL_CACHE}/sops/${VERSION}/${OS}/${ARCH}", and VERSION comes from inputs.version (or from an API response). RUNNER_TOOL_CACHE and the other values are inherited process env. A newline in the value would add extra attacker-chosen PATH entries. Fix: strip newlines right before the write: `safe=$(printf '%s' "$SOPS_TOOL_DIR" | tr -d '\n\r'); echo "$safe" >> "$GITHUB_PATH"`.
 
 Locations:
 
@@ -48,10 +47,10 @@ Locations:
 
 **Notes:**
 
-I fixed all three findings in hardened/action/action.yaml. Nothing has been run or tested yet.
+I fixed all three findings in hardened/action/action.yaml. Nothing was run to test it.
 
-- **script-injection / static-inline-injection:** `inputs.version` and `github.token` now go into the step's `env:` block as `INPUT_VERSION` and `GH_TOKEN`. The script reads them as `VERSION="$INPUT_VERSION"` and in the curl header as `Authorization: token $GH_TOKEN`. `$VERSION` is also quoted in the `v*` check now; the `v*` pattern itself stays unquoted so it still works as a pattern.
-- **github-env-injection:** newlines and carriage returns are removed from `SOPS_TOOL_DIR` with `printf '%s' | tr -d '\n\r'` before it is written to `$GITHUB_PATH`.
+- **script-injection and static-inline-injection:** `inputs.version` and `github.token` no longer appear inside the script. They are passed in through the step's `env:` block as `INPUT_VERSION` and `GITHUB_TOKEN`, and the script uses them quoted: `VERSION="$INPUT_VERSION"` and `Authorization: token $GITHUB_TOKEN`. I also added quotes to the `v*` prefix check (`[[ ! "$VERSION" = v* ]]`).
+- **github-env-injection:** newlines are now removed from `SOPS_TOOL_DIR` with `tr -d '\n\r'` before it is written to `$GITHUB_PATH`.
 
-One small behaviour change: upstream pasted the version in without quotes, so a value with spaces would have broken the assignment. It is now kept as a single string. Normal version values work exactly as before.
+One small behaviour change: upstream's unquoted `VERSION=${{ inputs.version }}` would make the step fail if the version value contained spaces. With the quoted form, that value is kept whole as one string instead.
 
